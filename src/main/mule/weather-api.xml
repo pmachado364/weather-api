@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<mule xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core" xmlns:http="http://www.mulesoft.org/schema/mule/http"
+	xmlns="http://www.mulesoft.org/schema/mule/core"
+	xmlns:doc="http://www.mulesoft.org/schema/mule/documentation" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
+http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd">
+	<http:listener-config name="HTTP_Listener_config" doc:name="HTTP Listener config" doc:id="70eb3a92-0c43-42ee-acc9-79f9904180d9" >
+		<http:listener-connection host="0.0.0.0" port="8085" />
+	</http:listener-config>
+	<http:request-config name="HTTP_weather_configuration" doc:name="HTTP Request configuration" doc:id="aea19c9d-e721-4fac-b502-13422804668f" basePath="/data/2.5" >
+		<http:request-connection protocol="HTTPS" host="api.openweathermap.org" port="443" />
+	</http:request-config>
+	<configuration-properties doc:name="Configuration properties" doc:id="5033ce18-a4eb-4346-8916-ada8476a36c4" file="config.yaml" />
+	<http:request-config name="HTTP_geocoding_configuration" doc:name="HTTP Request configuration" doc:id="0c2f219a-39a8-4118-be95-3ea1766037c6" basePath="/geo/1.0" >
+		<http:request-connection protocol="HTTPS" host="api.openweathermap.org" port="443" />
+	</http:request-config>
+	<flow name="weather-apiFlow" doc:id="ca7ebb7c-de17-4163-8290-7e4d539d0c39" >
+		<http:listener doc:name="Listener" doc:id="46d05b04-d6d7-4832-941e-f7bcc76ec96c" config-ref="HTTP_Listener_config" path="/weather"/>
+		<http:request method="GET" doc:name="Request Geocoding" doc:id="6b319b02-22c2-4b7e-abe3-d549be2bc7a9" config-ref="HTTP_geocoding_configuration" path="/direct">
+			<http:query-params ><![CDATA[#[output application/java
+---
+{
+	"appid" : p('weather.api.key'),
+	"q" : attributes.queryParams['city'],
+	"limit" : 1
+}]]]></http:query-params>
+		</http:request>
+		<set-variable value="#[payload[0].lat]" doc:name="Latitude" doc:id="4de23f7e-5d4b-4dae-9a37-e36f5f6ffd94" variableName="lat"/>
+		<set-variable value="#[payload[0].lon]" doc:name="Longitude" doc:id="dc0205d6-5fe1-456d-9b90-436634315ff9" variableName="lon"/>
+		<set-variable value="#[payload[0].name]" doc:name="City" doc:id="a2914706-3050-4d72-8119-f0f505ab5250" variableName="city"/>
+		<http:request method="GET" doc:name="Request Weather" doc:id="e86303bd-d35d-42b6-88fb-07a90860691d" config-ref="HTTP_weather_configuration" path="/weather">
+			<http:query-params ><![CDATA[#[output application/java
+---
+{
+	"appid" : p('weather.api.key'),
+	"lat" : vars.lat,
+	"lon" : vars.lon,
+	"units" : "metric"
+}]]]></http:query-params>
+		</http:request>
+		<ee:transform doc:name="Transform Message" doc:id="a130ff8d-9c99-4a44-9a84-40056e306e7b" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{
+	city: vars.city,
+	temperature: payload.main.temp,
+	humidity: payload.main.humidity,
+	description: payload.weather[0].description
+}]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+	</flow>
+</mule>
